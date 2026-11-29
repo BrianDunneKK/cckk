@@ -85,12 +85,12 @@ class SpriteManager(pygame.sprite.LayeredUpdates):
 
     def scale_xy_to_boundary(
         self,
-        pos_xy: tuple[float, float],
+        pos_xy: tuple[float, float] | None,
         mirror: bool = True,
         scale_to: tuple[int, int] = (0, 0),
         pos_min: tuple[float, float] = (0.0, 0.0),
         pos_max: tuple[float, float] = (1.0, 1.0),
-    ) -> tuple[int, int]:
+    ) -> tuple[int, int] | None:
         if pos_xy is None or len(pos_xy) < 2:
             return pos_xy
 

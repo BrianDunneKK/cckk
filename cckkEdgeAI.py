@@ -8,6 +8,11 @@ import os
 os.environ["GLOG_minloglevel"] = "2"
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"
 
+from pathlib import Path
+
+MODULE_FILE = Path(__file__).resolve()
+MODULE_DIR = MODULE_FILE.parent
+
 from typing import Any
 import string
 from collections import deque
@@ -29,9 +34,21 @@ class cckkPosition:
         if len(scale_to) == 2:
             scale_to.append(1)
         if len(scale_to) >= 3:
-            xpos = (self.x * scale_to[0]) if scale_to[0] > 0 else ((1.0-self.x) * -scale_to[0])
-            ypos = (self.y * scale_to[1]) if scale_to[1] > 0 else ((1.0-self.y) * -scale_to[1])
-            zpos = (self.z * scale_to[2]) if scale_to[2] > 0 else ((1.0-self.z) * -scale_to[2])
+            xpos = (
+                (self.x * scale_to[0])
+                if scale_to[0] > 0
+                else ((1.0 - self.x) * -scale_to[0])
+            )
+            ypos = (
+                (self.y * scale_to[1])
+                if scale_to[1] > 0
+                else ((1.0 - self.y) * -scale_to[1])
+            )
+            zpos = (
+                (self.z * scale_to[2])
+                if scale_to[2] > 0
+                else ((1.0 - self.z) * -scale_to[2])
+            )
             return cckkPosition(x=xpos, y=ypos, z=zpos)
         return self
 
@@ -44,11 +61,17 @@ class cckkPosition:
         pos_max: tuple[float, float] = (1.0, 1.0),
     ) -> tuple[int, int]:
         x = pos_xy[0] if not mirror else (1.0 - pos_xy[0])
-        if len(pos_xy) >= 2 and len(scale_to) >= 2 and len(pos_min) >= 2 and len(pos_max) >= 2:
+        if (
+            len(pos_xy) >= 2
+            and len(scale_to) >= 2
+            and len(pos_min) >= 2
+            and len(pos_max) >= 2
+        ):
             xpos = ((x - pos_min[0]) / (pos_max[0] - pos_min[0])) * scale_to[0]
             ypos = ((pos_xy[1] - pos_min[1]) / (pos_max[1] - pos_min[1])) * scale_to[1]
             return (int(xpos), int(ypos))
         return pos_xy
+
 
 class cckkVector2D:
     def __init__(self, pos0: tuple[float, float], pos1: tuple[float, float]):
@@ -66,7 +89,7 @@ class cckkVector2D:
         return np.arctan2(self.y1 - self.y0, self.x1 - self.x0) * 180.0 / np.pi
 
 
-class cckkObject:
+class cckkObject:  # Recognided object
     def __init__(self, name: str = "Object"):
         self._name = name
         self._score = 0.0
@@ -179,13 +202,17 @@ class cckkEdgeAIResult:
             return (0, 0, 0)
         return (int(pos.x), int(pos.y), int(pos.z))
 
-    def pos_xyz_raw(self, obj_idx: int = 0, lm_idx: int = 0) -> tuple[float, float, float]:
+    def pos_xyz_raw(
+        self, obj_idx: int = 0, lm_idx: int = 0
+    ) -> tuple[float, float, float]:
         pos = self.landmark(obj_idx=obj_idx, lm_idx=lm_idx, scale_to=[1, 1, 1])
         if pos is None:
             return (0.0, 0.0, 0.0)
         return (pos.x, pos.y, pos.z)
 
-    def pos_xy(self, obj_idx: int = 0, lm_idx: int = 0, scale_to: list[int] = []) -> tuple[int, int]:
+    def pos_xy(
+        self, obj_idx: int = 0, lm_idx: int = 0, scale_to: list[int] = []
+    ) -> tuple[int, int]:
         pos = self.pos_xyz(obj_idx=obj_idx, lm_idx=lm_idx, scale_to=scale_to)
         return (pos[0], pos[1])
 
@@ -215,7 +242,9 @@ class cckkEdgeAIResult:
         empty_pts = np.empty((0, 1, 2), dtype=np.int32)
         return empty_pts
 
-    def wireframe(self, obj_idx: int = 0, scale_to: list[int]|None = []) -> list[np.ndarray]:
+    def wireframe(
+        self, obj_idx: int = 0, scale_to: list[int] | None = []
+    ) -> list[np.ndarray]:
         return []
 
     def hx_landmark(
@@ -233,7 +262,11 @@ class cckkEdgeAIResult:
                     ):
                         # Create a new object so that the result is not modified
                         hx_pos.append(
-                            obj._positions[lm_idx].scale_to(scale_to=(scale_to if len(scale_to) >= 2 else self.scale_to))
+                            obj._positions[lm_idx].scale_to(
+                                scale_to=(
+                                    scale_to if len(scale_to) >= 2 else self.scale_to
+                                )
+                            )
                         )
 
         return hx_pos
@@ -324,6 +357,10 @@ class cckkEdgeAITask:
         self._result.clear()
         return True
 
+    def post_process(self) -> None:
+        # Additional processing on result after running task
+        pass
+    
     def create_result(self) -> None:
         self._result = cckkEdgeAIResult(self.name + " result")
 
@@ -333,15 +370,23 @@ class cckkEdgeAITask:
     def close(self) -> None:
         pass
 
-class cckkMediaPipeTask(cckkEdgeAITask):
 
+class cckkMediaPipeTask(cckkEdgeAITask):
     def __init__(
-        self, task_path: str = "", task_file: str = "", name: str = "MediaPipe task"
+        self,
+        task_path: str | None = None,
+        task_file: str = "",
+        name: str = "MediaPipe task",
     ):
+        if task_path is None:
+            _path = MODULE_DIR / "MediaPipe"
+        else:
+            _path = Path(task_path)
+
         super().__init__(name=name)
-        self._task_path = task_path
+        self._task_path = str(_path)
         self._task_file = task_file
-        self._task_path_file = task_path + task_file
+        self._task_path_file = str(_path / task_file)
         if self._task_path_file != "":
             self._base_options = mpt_python.BaseOptions(
                 model_asset_path=self._task_path_file
@@ -379,40 +424,73 @@ class cckkMediaPipeTask(cckkEdgeAITask):
         super().close()
 
 
-class cckkMPGestureRecognizerResult(cckkMediaPipeResult):
-    def populate(self, raw_result: vision.GestureRecognizerResult, clear_first: bool = True) -> None:
+cckkVectorMap = {
+    "thumb-index": (4, 8),
+    "thumb-middle": (4, 12),
+    "thumb-ring": (4, 16),
+    "thumb-pinky": (4, 8),
+}
+
+cckkPolylineMap = {
+    "hand": {
+        0: [0, 5, 9, 13, 17, 0],  # Palm
+        1: [0, 1, 2, 3, 4],  # Thumb
+        2: [5, 6, 7, 8],  # Index
+        3: [9, 10, 11, 12],  # Middle
+        4: [13, 14, 15, 16],  # Ring
+        5: [17, 18, 19, 20],  # Pinky
+    }
+}
+
+
+class cckkMPHandResult(cckkMediaPipeResult):
+    def populate(self, raw_result, clear_first: bool = True) -> None:
+        # raw_result is a list of lists (List[List[NormalizedLandmark]]).
+        # Each inner list corresponds to a single detected hand and contains 21 3D landmark points
+
         if clear_first:
             self.clear()
         self._raw_result = raw_result
 
-        if self._raw_result.gestures:
-            num_objects = len(self._raw_result.gestures)
+        if not hasattr(raw_result, "hand_landmarks") or not hasattr(
+            raw_result, "handedness"
+        ):
+            return
+
+        if self._raw_result.hand_landmarks:
+            num_objects = len(self._raw_result.hand_landmarks)
         else:
             num_objects = 0
 
+        if (
+            len(self._raw_result.handedness) < num_objects
+            or len(self._raw_result.hand_landmarks) > num_objects
+        ):
+            return
+
         for obj_idx in range(num_objects):
             handedness = "Unknown"
-            if len(self._raw_result.handedness) > obj_idx:
-                handedness = self._raw_result.handedness[obj_idx][0].category_name
-                obj_name = f"{handedness} hand"
-            else:
-                obj_name = f"Hand {obj_idx+1}"
+            handedness = self._raw_result.handedness[obj_idx][0].category_name
+            obj_name = f"{handedness} hand"
 
             obj_result = cckkObject(name=obj_name)
             obj_result._attributes["handedness"] = handedness
             obj_result._attributes["side"] = handedness
             self._sides.append(handedness)
 
-            if len(self._raw_result.gestures) > obj_idx:
-                obj_gestures = self._raw_result.gestures[obj_idx]
-                obj_result._attributes["label"] = obj_gestures[0].category_name
-
-            if len(self._raw_result.hand_landmarks) > obj_idx:
-                obj_lms = self._raw_result.hand_landmarks[obj_idx]
-                for lm_idx, lm in enumerate(obj_lms):
-                    obj_result._positions.append(cckkPosition(x=lm.x, y=lm.y, z=lm.z))
+            obj_lms = self._raw_result.hand_landmarks[obj_idx]
+            for lm_idx, lm in enumerate(obj_lms):
+                obj_result._positions.append(cckkPosition(x=lm.x, y=lm.y, z=lm.z))
 
             self._objects.append(obj_result)
+
+            if hasattr(raw_result, "gestures"):
+                obj_gestures = self._raw_result.gestures[obj_idx]
+                self._objects[obj_idx]._attributes["label"] = obj_gestures[
+                    0
+                ].category_name
+
+        self._hx_results.append(self._objects)
 
     def num_polylines(self, obj_idx: int = 0) -> int:
         if obj_idx >= 0 and obj_idx < self.num_objects():
@@ -421,7 +499,7 @@ class cckkMPGestureRecognizerResult(cckkMediaPipeResult):
             return 0
 
     def polyline(
-        self, obj_idx: int = 0, poly_idx: int = 0, scale_to: list[int]|None = []
+        self, obj_idx: int = 0, poly_idx: int = 0, scale_to: list[int] | None = []
     ) -> np.ndarray:
         poly_map = cckkPolylineMap.get("hand", {})
         poly_points = poly_map.get(poly_idx, [])
@@ -451,8 +529,9 @@ class cckkMPGestureRecognizerResult(cckkMediaPipeResult):
         pline = pline.reshape((-1, 1, 2))
         return pline
 
-
-    def wireframe(self, obj_idx: int = 0, scale_to: list[int]|None = []) -> list[np.ndarray]:
+    def wireframe(
+        self, obj_idx: int = 0, scale_to: list[int] | None = []
+    ) -> list[np.ndarray]:
         wf: list[np.ndarray] = []
         for poly_idx in range(self.num_polylines(obj_idx=obj_idx)):
             pline = self.polyline(obj_idx=obj_idx, poly_idx=poly_idx, scale_to=scale_to)
@@ -460,142 +539,67 @@ class cckkMPGestureRecognizerResult(cckkMediaPipeResult):
                 wf.append(pline)
         return wf
 
+    def post_process(self):
+        # Add Position 21 ... Centre of palm
+        palm_points = [0, 5, 9, 13, 17]
+        for obj_idx in range(self.num_objects()):
+            total_x = total_y = total_z = 0
+            for p in palm_points:
+                if (pos := self.landmark(obj_idx=obj_idx, lm_idx=p)) is not None:
+                    total_x += pos.x
+                    total_y += pos.y
+                    total_z += pos.z
 
-class cckkMPGestureRecognizer(cckkMediaPipeTask):
-    def __init__(
-        self,
-        task_path: str = "",
-        num_hands: int = 1,
-        name: str = "Gesture Recogniser task",
-    ):
-        super().__init__(
-            task_path=task_path, task_file="gesture_recognizer.task", name=name
-        )
-        options = vision.GestureRecognizerOptions(
-            base_options=self.base_options, num_hands=num_hands
-        )
-        self._skill = vision.GestureRecognizer.create_from_options(options)
-
-    def create_result(self) -> None:
-        self._result = cckkMPGestureRecognizerResult(self.name + " result")
-
-    def run(self, data: Any = None) -> bool:
-        if data is not None:
-            self.set_image(data)
-
-        if self.skill is not None:
-            raw_result = self.skill.recognize(self.image)
-            self._result.populate(raw_result, clear_first=True)
-        return self._result.success
-
-
-cckkPolylineMap = {
-    "hand": {
-        0: [0, 5, 9, 13, 17, 0],  # Palm
-        1: [0, 1, 2, 3, 4],  # Thumb
-        2: [5, 6, 7, 8],  # Index
-        3: [9, 10, 11, 12],  # Middle
-        4: [13, 14, 15, 16],  # Ring
-        5: [17, 18, 19, 20],  # Pinky
-    }
-}
-
-
-class cckkMPHandLandmarkerResult(cckkMediaPipeResult):
-    def populate(
-        self, raw_result: vision.HandLandmarkerResult, clear_first: bool = True
-    ) -> None:
-        # raw_result is a list of lists (List[List[NormalizedLandmark]]).
-        # Each inner list corresponds to a single detected hand
-        # and contains 21 3D landmark points (indexed from 0 to 20).
-
-        if clear_first:
-            self.clear()
-        self._raw_result = raw_result
-
-        if self._raw_result.hand_landmarks:
-            num_objects = len(self._raw_result.hand_landmarks)
-        else:
-            num_objects = 0
-
-        for obj_idx in range(num_objects):
-            handedness = "Unknown"
-            if len(self._raw_result.handedness) > obj_idx:
-                handedness = self._raw_result.handedness[obj_idx][0].category_name
-                obj_name = f"{handedness} hand"
-            else:
-                obj_name = f"Hand {obj_idx+1}"
-
-            obj_lms = self._raw_result.hand_landmarks[obj_idx]
-            obj_result = cckkObject(name=obj_name)
-            obj_result._attributes["handedness"] = handedness
-            obj_result._attributes["side"] = handedness
-            self._sides.append(handedness)
-
-            for lm_idx, lm in enumerate(obj_lms):
-                obj_result._positions.append(cckkPosition(x=lm.x, y=lm.y, z=lm.z))
-
-            self._objects.append(obj_result)
-
-        self._hx_results.append(self._objects)
-
-    def num_polylines(self, obj_idx: int = 0) -> int:
-        if obj_idx >= 0 and obj_idx < self.num_objects():
-            return 6
-        else:
-            return 0
-
-    def polyline(
-        self, obj_idx: int = 0, poly_idx: int = 0, scale_to: list[int] = []
-    ) -> np.ndarray:
-        poly_map = cckkPolylineMap.get("hand", {})
-        poly_points = poly_map.get(poly_idx, [])
-        if len(poly_points) > 0:
-            pline = np.array(
-                [
-                    self.pos_xy(obj_idx=obj_idx, lm_idx=lm_idx, scale_to=scale_to)
-                    for lm_idx in poly_points
-                ],
-                np.int32,
+            self._objects[obj_idx]._positions.append(
+                cckkPosition(
+                    x=total_x / len(palm_points),
+                    y=total_y / len(palm_points),
+                    z=total_z / len(palm_points),
+                )
             )
-        else:
-            pline = np.empty((0, 1, 2), dtype=np.int32)
 
-        pline = pline.reshape((-1, 1, 2))
-        return pline
-
-    def wireframe(self, obj_idx: int = 0, scale_to: list[int] = []) -> list[np.ndarray]:
-        wf: list[np.ndarray] = []
-        for poly_idx in range(self.num_polylines(obj_idx=obj_idx)):
-            pline = self.polyline(obj_idx=obj_idx, poly_idx=poly_idx, scale_to=scale_to)
-            if pline is not None and len(pline) > 0:
-                wf.append(pline)
-        return wf
-
-
-class cckkMPHandLandmarker(cckkMediaPipeTask):
+class cckkMPHandRecogniser(cckkMediaPipeTask):
     def __init__(
         self,
-        task_path: str = "",
         num_hands: int = 1,
-        name: str = "Hand Landmarker task",
+        recognise_gestures: bool = False,
+        task_path: str | None = None,
+        name: str = "Hand Recogniser task",
     ):
-        super().__init__(
-            name=name, task_path=task_path, task_file="hand_landmarker.task"
+        self._recognise_gestures = recognise_gestures
+        task_file = (
+            "gesture_recognizer.task"
+            if self._recognise_gestures
+            else "hand_landmarker.task"
         )
-        options = vision.HandLandmarkerOptions(
-            base_options=self.base_options, num_hands=num_hands
-        )
-        self._skill = vision.HandLandmarker.create_from_options(options)
+        super().__init__(task_path=task_path, task_file=task_file, name=name)
+
+        if self._recognise_gestures:
+            options = vision.GestureRecognizerOptions(
+                base_options=self.base_options, num_hands=num_hands
+            )
+            self._skill = vision.GestureRecognizer.create_from_options(options)
+        else:
+            options = vision.HandLandmarkerOptions(
+                base_options=self.base_options, num_hands=num_hands
+            )
+            self._skill = vision.HandLandmarker.create_from_options(options)
 
     def create_result(self) -> None:
-        self._result = cckkMPHandLandmarkerResult(self.name + " result")
+        self._result = cckkMPHandResult(self.name + " result")
 
     def run(self, data: Any = None) -> bool:
         if data is not None:
             self.set_image(data)
 
         if self.skill is not None:
-            raw_result = self.skill.detect(self.image)
+            if self._recognise_gestures:
+                raw_result = self.skill.recognize(self.image)
+            else:
+                raw_result = self.skill.detect(self.image)
             self._result.populate(raw_result, clear_first=True)
         return self._result.success
+
+    def post_process(self) -> None:
+        if type(self.result) is cckkMPHandResult:
+            self.result.post_process()

@@ -22,15 +22,15 @@ class cckkCameraAITask:
     def __init__(self, name="Camera AI Task"):
         self._name = name
         self._frame_avl = False
-        self._task : cckkEdgeAITask | None = None
+        self._task : cckkEdgeAITask = cckkEdgeAITask()
         self._task_success = False
 
     @property
-    def task(self) -> cckkEdgeAITask | None:
+    def task(self) -> cckkEdgeAITask:
         return self._task
 
     @task.setter
-    def task(self, value: cckkEdgeAITask | None):
+    def task(self, value: cckkEdgeAITask):
         self._task = value
     
     def init_task(self) -> None:
@@ -38,9 +38,12 @@ class cckkCameraAITask:
             cckkCameraAITask.cam = cckkCameraX.cckkCameraX()
 
     def run_task(self) -> bool:
+        self._task_success = False
         if self.task is not None and cckkCameraAITask.cam is not None:
             self._frame_avl = (cckkCameraAITask.cam.read_frame() is not None)
             self._task_success = self._frame_avl and self.task.run(cckkCameraAITask.cam.frame_rgb) and self.task.result.num_objects() > 0
+        if self._task_success:
+            self.task.post_process()
         return self._task_success
 
     def cleanup(self) -> None:
