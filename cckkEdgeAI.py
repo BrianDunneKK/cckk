@@ -88,6 +88,34 @@ class cckkVector2D:
     def angle(self) -> float:
         return np.arctan2(self.y1 - self.y0, self.x1 - self.x0) * 180.0 / np.pi
 
+class cckkAngle2D:
+    def __init__(self, pos0: tuple[float, float], pos1: tuple[float, float], pos2: tuple[float, float]):
+        self.x0: float = pos0[0]
+        self.y0: float = pos0[1]
+        self.x1: float = pos1[0]
+        self.y1: float = pos1[1]
+        self.x2: float = pos2[0]
+        self.y2: float = pos2[1]
+        self.vector1 = cckkVector2D(pos0=pos0, pos1=pos1)
+        self.vector2 = cckkVector2D(pos0=pos1, pos1=pos2)
+
+    @property
+    def angle(self) -> float:
+        # Calculate the angle between the two vectors using the dot product
+        dot_product = (
+            (self.vector1.x1 - self.vector1.x0) * (self.vector2.x1 - self.vector2.x0)
+            + (self.vector1.y1 - self.vector1.y0) * (self.vector2.y1 - self.vector2.y0)
+        )
+        magnitude1 = self.vector1.length
+        magnitude2 = self.vector2.length
+        if magnitude1 == 0 or magnitude2 == 0:
+            return 0.0
+        cos_angle = dot_product / (magnitude1 * magnitude2)
+        # Clamp the value to avoid numerical issues
+        cos_angle = max(-1.0, min(1.0, cos_angle))
+        angle_rad = np.arccos(cos_angle)
+        return np.degrees(angle_rad)
+
 
 class cckkObject:  # Recognided object
     def __init__(self, name: str = "Object"):
@@ -236,6 +264,12 @@ class cckkEdgeAIResult:
             pos1=(pos1.x, pos1.y) if pos1 is not None else (0.0, 0.0),
         )
 
+    def vectors(self, obj_idx: int = 0) -> dict[str, cckkVector2D]:
+        return {}
+
+    def angles(self, obj_idx: int = 0) -> dict[str, float]:
+        return {}
+
     def polyline(
         self, obj_idx: int = 0, poly_idx: int = 0, scale_to: list[int] = []
     ) -> np.ndarray:
@@ -329,7 +363,7 @@ class cckkMediaPipeResult(cckkEdgeAIResult):
         pos = self.pos_xyz(obj_idx=obj_idx, lm_idx=lm_idx, scale_to=scale_to)
         if pos is None:
             return [0, 0, 0]
-        return pos
+        return list(pos)
 
     def pos_xy_side(
         self, side: str, lm_idx: int = 0, scale_to: list[int] = []
@@ -360,7 +394,7 @@ class cckkEdgeAITask:
     def post_process(self) -> None:
         # Additional processing on result after running task
         pass
-    
+
     def create_result(self) -> None:
         self._result = cckkEdgeAIResult(self.name + " result")
 
@@ -429,6 +463,14 @@ cckkVectorMap = {
     "thumb-middle": (4, 12),
     "thumb-ring": (4, 16),
     "thumb-pinky": (4, 8),
+}
+
+cckkAngleMap = {
+    "thumb": (1, 2, 4),
+    "index": (5, 6, 8),
+    "middle": (9, 10, 12),
+    "ring": (13, 14, 16),
+    "pinky": (17, 18, 20),
 }
 
 cckkPolylineMap = {
@@ -539,9 +581,36 @@ class cckkMPHandResult(cckkMediaPipeResult):
                 wf.append(pline)
         return wf
 
+    def vector_lms(
+        self, obj_idx: int = 0, lm0_idx: int = 0, lm1_idx: int = 0
+    ) -> cckkVector2D:
+        pos0 = self.landmark(obj_idx=obj_idx, lm_idx=lm0_idx)
+        pos1 = self.landmark(obj_idx=obj_idx, lm_idx=lm1_idx)
+        if pos0 is not None and pos1 is not None:
+            return cckkVector2D(pos0=(pos0.x, pos0.y), pos1=(pos1.x, pos1.y))
+        else:
+            return cckkVector2D(pos0=(0.0, 0.0), pos1=(0.0, 0.0))
+
+    def vectors(self, obj_idx: int = 0) -> dict[str, cckkVector2D]:
+        vectors: dict[str, cckkVector2D] = {}
+        for name, (lm0_idx, lm1_idx) in cckkVectorMap.items():
+            vectors[name] = self.vector_lms(obj_idx=obj_idx, lm0_idx=lm0_idx, lm1_idx=lm1_idx)
+        return vectors
+
+    def angles(self, obj_idx: int = 0) -> dict[str, float]:
+        angles: dict[str, float] = {}
+        for joint_name, (lm0_idx, lm1_idx, lm2_idx) in cckkAngleMap.items():
+            joint_angle = cckkAngle2D(
+                pos0=self.pos_xy_raw(obj_idx=obj_idx, lm_idx=lm0_idx),
+                pos1=self.pos_xy_raw(obj_idx=obj_idx, lm_idx=lm1_idx),
+                pos2=self.pos_xy_raw(obj_idx=obj_idx, lm_idx=lm2_idx),
+            )
+            angles[joint_name] = joint_angle.angle
+        return angles
+
     def post_process(self):
-        # Add Position 21 ... Centre of palm
-        palm_points = [0, 5, 9, 13, 17]
+        # Add Position 21 (centre of palm) for each hand
+        palm_points = [0, 5, 17]
         for obj_idx in range(self.num_objects()):
             total_x = total_y = total_z = 0
             for p in palm_points:
@@ -557,6 +626,7 @@ class cckkMPHandResult(cckkMediaPipeResult):
                     z=total_z / len(palm_points),
                 )
             )
+
 
 class cckkMPHandRecogniser(cckkMediaPipeTask):
     def __init__(

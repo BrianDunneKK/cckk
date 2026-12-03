@@ -435,7 +435,7 @@ class Sprite_Shape(Sprite):
             name,
             style=cckkUtils.merge_dicts(cckkColours.stylesheet.style("Shape"), style),
         )
-        self._pointlist = None
+        self._pointlist: list[tuple[int, int]] = []
         self._wireframe: list[list[tuple[int, int]]] = [[]]
         self._pie_angles = None
         if rect is not None and self.rect is not None:
@@ -450,7 +450,7 @@ class Sprite_Shape(Sprite):
 
     @shape.setter
     def shape(self, new_shape):
-        # Rectangle, Ellipse, Polygon, Arc
+        # Rectangle, Ellipse, Polygon, Arc, WIreframe, Polydots
         self.set_style("shape", new_shape)
 
     @property
@@ -462,15 +462,16 @@ class Sprite_Shape(Sprite):
         self.set_style("invisible", new_invisible)
         self.draw(Sprite.DRAW_AFTER_CLEAR)
 
-    def setup_polygon(self, pointlist):
+    def setup_pointlist(self, pointlist: list[tuple[int, int]], make_visible: bool = True):
         self._pointlist = pointlist.copy()
+        self.invisible = not make_visible
         self._draw_reqd = True
 
     def setup_wireframe(
         self, wireframe: list[list[tuple[int, int]]] = [[]], make_visible: bool = True
     ):
         self._wireframe = wireframe.copy()
-        self.invisible = False
+        self.invisible = not make_visible
         self.draw(Sprite.DRAW_AFTER_CLEAR)
 
     def setup_pie(self, start_angle, stop_angle):
@@ -483,10 +484,10 @@ class Sprite_Shape(Sprite):
         ndiv = 360
         delta = (self._pie_angles[1] - self._pie_angles[0]) / ndiv
         angles = [self._pie_angles[0] + i * delta for i in range(ndiv + 1)]
-        self._pointlist = [(x0, y0)] + [
+        self._pointlist = [(int(x0), int(y0))] + [
             (
-                x0 + self.rect.width / 2 * cos(theta),
-                y0 - self.rect.width / 2 * sin(theta),
+                int(x0 + self.rect.width / 2 * cos(theta)),
+                int(y0 - self.rect.width / 2 * sin(theta)),
             )
             for theta in angles
         ]
@@ -514,6 +515,8 @@ class Sprite_Shape(Sprite):
             draw_rect.topleft = (0, 0)
             fill_col = self.get_style_colour("fillcolour")
             line_col = self.get_style_colour("outlinecolour")
+            outlinewidth = self.get_style("outlinewidth", 1)
+            radius = self.get_style("radius", 5)
 
             if self.shape is not None and self.image is not None:
                 if self.shape.lower() == "ellipse":
@@ -535,7 +538,7 @@ class Sprite_Shape(Sprite):
                 #         pygame.draw.arc(self.image, line_col, draw_rect, self._arc_angles[0], self._arc_angles[1], self.get_style("outlinewidth"))
 
                 elif self.shape.lower() == "polygon":
-                    if self._pointlist is not None:
+                    if len(self._pointlist) == 0:
                         if fill_col is not None:
                             pygame.draw.polygon(self.image, fill_col, self._pointlist)
                         if line_col is not None:
@@ -546,6 +549,13 @@ class Sprite_Shape(Sprite):
                                 self._pointlist,
                                 olw if olw is not None else 1,
                             )
+
+                elif self.shape.lower() == "polydots":
+                    for point in self._pointlist:
+                        if fill_col is not None:
+                            pygame.draw.circle(self.image, fill_col, point, radius)
+                        if line_col is not None:
+                            pygame.draw.circle(self.image, line_col, point, radius, outlinewidth)
 
                 elif self.shape.lower() == "wireframe":
                     if self._wireframe is not None and line_col is not None:
@@ -743,7 +753,9 @@ class SpriteGridSet(SpriteGroup):
             (self.rect.height - (self.yrows - 1) * self.margin) / self.yrows
         )
 
-    def add_sprite_xy(self, sprite: Sprite, x:int, y:int, click_event_data:dict={}):
+    def add_sprite_xy(
+        self, sprite: Sprite, x: int, y: int, click_event_data: dict = {}
+    ):
         if len(click_event_data) > 0:
             action = click_event_data.get("action", "")
             click_event_data.pop("action")
