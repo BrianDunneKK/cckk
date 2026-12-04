@@ -88,6 +88,9 @@ class cckkVector2D:
     def angle(self) -> float:
         return np.arctan2(self.y1 - self.y0, self.x1 - self.x0) * 180.0 / np.pi
 
+    def angle_round(self, round_to:int=45) -> int:
+        return int(round(self.angle / round_to) * round_to)
+
 class cckkAngle2D:
     def __init__(self, pos0: tuple[float, float], pos1: tuple[float, float], pos2: tuple[float, float]):
         self.x0: float = pos0[0]
@@ -115,6 +118,9 @@ class cckkAngle2D:
         cos_angle = max(-1.0, min(1.0, cos_angle))
         angle_rad = np.arccos(cos_angle)
         return np.degrees(angle_rad)
+
+    def angle_round(self, round_to:int=45) -> int:
+        return int(round(self.angle / round_to) * round_to)
 
 
 class cckkObject:  # Recognided object
@@ -210,6 +216,10 @@ class cckkEdgeAIResult:
     def num_polylines(self, obj_idx: int = 0) -> int:
         return 0
 
+    def descriptions(self, obj_idx: int = 0) -> dict[str, str]:
+        desc: dict[str, str] = {}
+        return desc
+
     def landmark(
         self, obj_idx: int = 0, lm_idx: int = 0, scale_to: list[int] = []
     ) -> cckkPosition | None:
@@ -267,7 +277,7 @@ class cckkEdgeAIResult:
     def vectors(self, obj_idx: int = 0) -> dict[str, cckkVector2D]:
         return {}
 
-    def angles(self, obj_idx: int = 0) -> dict[str, float]:
+    def angles(self, obj_idx: int = 0, round_to: int = 0) -> dict[str, float]:
         return {}
 
     def polyline(
@@ -540,6 +550,21 @@ class cckkMPHandResult(cckkMediaPipeResult):
         else:
             return 0
 
+    def descriptions(self, obj_idx: int = 0) -> dict[str, str]:
+        desc: dict[str, str] = {}
+        if 0 <= obj_idx < self.num_objects():
+            lbl = self._objects[obj_idx].get("label")
+            if lbl != "":
+                desc["label"] = lbl
+
+        angles = self.angles(obj_idx=obj_idx, round_to=45)
+        count = 0
+        for angle in angles.values():
+            if angle == 0:
+                count += 1
+        desc["fingers"] = str(count)
+        return desc
+
     def polyline(
         self, obj_idx: int = 0, poly_idx: int = 0, scale_to: list[int] | None = []
     ) -> np.ndarray:
@@ -594,10 +619,11 @@ class cckkMPHandResult(cckkMediaPipeResult):
     def vectors(self, obj_idx: int = 0) -> dict[str, cckkVector2D]:
         vectors: dict[str, cckkVector2D] = {}
         for name, (lm0_idx, lm1_idx) in cckkVectorMap.items():
-            vectors[name] = self.vector_lms(obj_idx=obj_idx, lm0_idx=lm0_idx, lm1_idx=lm1_idx)
+            vector = self.vector_lms(obj_idx=obj_idx, lm0_idx=lm0_idx, lm1_idx=lm1_idx)
+            vectors[name] = vector
         return vectors
 
-    def angles(self, obj_idx: int = 0) -> dict[str, float]:
+    def angles(self, obj_idx: int = 0, round_to: int = 0) -> dict[str, float]:
         angles: dict[str, float] = {}
         for joint_name, (lm0_idx, lm1_idx, lm2_idx) in cckkAngleMap.items():
             joint_angle = cckkAngle2D(
@@ -605,7 +631,10 @@ class cckkMPHandResult(cckkMediaPipeResult):
                 pos1=self.pos_xy_raw(obj_idx=obj_idx, lm_idx=lm1_idx),
                 pos2=self.pos_xy_raw(obj_idx=obj_idx, lm_idx=lm2_idx),
             )
-            angles[joint_name] = joint_angle.angle
+            if round_to > 0:
+                angles[joint_name] = joint_angle.angle_round(round_to=round_to)
+            else:
+                angles[joint_name] = joint_angle.angle
         return angles
 
     def post_process(self):
